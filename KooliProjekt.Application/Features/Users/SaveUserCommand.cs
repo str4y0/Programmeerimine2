@@ -14,5 +14,6 @@ namespace KooliProjekt.Application.Features.Users
         // Parooli hoiame andmebaasis ainult räsina (PasswordHash)
         public string Password { get; set; }
         public UserRole Role { get; set; }
+        public bool IsAdmin { get; set; }
     }
 }

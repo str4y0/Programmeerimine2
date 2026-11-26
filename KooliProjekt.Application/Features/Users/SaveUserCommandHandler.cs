@@ -1,9 +1,8 @@
 ﻿using System;
-using System.Security.Cryptography;
-using System.Text;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using KooliProjekt.Application.Authentication;
 using KooliProjekt.Application.Data;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -48,23 +47,17 @@ namespace KooliProjekt.Application.Features.Users
             user.Name = request.Name;
             user.Email = request.Email;
             user.Role = request.Role;
+            user.IsAdmin = request.IsAdmin;
 
             // Olemasoleva kasutaja puhul jääb parool samaks, kui uut ei anta
             if (!string.IsNullOrEmpty(request.Password))
             {
-                user.PasswordHash = HashPassword(request.Password);
+                user.PasswordHash = PasswordHelper.Hash(request.Password);
             }
 
             await _dbContext.SaveChangesAsync(cancellationToken);
 
             return result;
-        }
-
-        // Sama räsi, mida kasutab SeedData
-        private static string HashPassword(string password)
-        {
-            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(password));
-            return Convert.ToHexString(bytes);
         }
     }
 }

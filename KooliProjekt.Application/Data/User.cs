@@ -23,5 +23,7 @@ namespace KooliProjekt.Application.Data
         public string PasswordHash { get; set; }
 
         public UserRole Role { get; set; }
+
+        public bool IsAdmin { get; set; }
     }
 }

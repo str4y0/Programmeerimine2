@@ -1,8 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using KooliProjekt.Application.Authentication;
 
 namespace KooliProjekt.Application.Data
 {
@@ -43,8 +42,9 @@ namespace KooliProjekt.Application.Data
                 {
                     Name = names[i],
                     Email = email,
-                    PasswordHash = HashPassword("Parool" + (i + 1) + "!"),
-                    Role = i == 0 ? UserRole.Administrator : UserRole.Participant
+                    PasswordHash = PasswordHelper.Hash("Parool" + (i + 1) + "!"),
+                    Role = i == 0 ? UserRole.Administrator : UserRole.Participant,
+                    IsAdmin = i == 0
                 });
             }
 
@@ -200,12 +200,6 @@ namespace KooliProjekt.Application.Data
                 .Replace(' ', '.');
 
             return text + "@example.com";
-        }
-
-        private static string HashPassword(string password)
-        {
-            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(password));
-            return Convert.ToHexString(bytes);
         }
 
         private static List<(string Name, DateTime FinalDate)> GetTournamentInfo()
