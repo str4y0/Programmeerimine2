@@ -72,6 +72,32 @@ namespace KooliProjekt.Application.Features.Matches
             match.HomeTeamGoals = request.HomeTeamGoals;
             match.AwayTeamGoals = request.AwayTeamGoals;
 
+            // Kui olemasoleva mängu tulemus sisestati või muutus, arvutatakse selle mängu ennustuste
+            // punktid uuesti. Kui tulemus eemaldatakse, jäävad punktid tühjaks (null).
+            // Uuel mängul ennustusi veel ei ole.
+            if (request.Id != 0)
+            {
+                var predictions = await _dbContext.Predictions
+                    .Where(prediction => prediction.MatchId == match.Id)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var prediction in predictions)
+                {
+                    if (match.HomeTeamGoals.HasValue && match.AwayTeamGoals.HasValue)
+                    {
+                        prediction.Points = PredictionScoring.Calculate(
+                            prediction.HomeTeamGoals,
+                            prediction.AwayTeamGoals,
+                            match.HomeTeamGoals.Value,
+                            match.AwayTeamGoals.Value);
+                    }
+                    else
+                    {
+                        prediction.Points = null;
+                    }
+                }
+            }
+
             await _dbContext.SaveChangesAsync(cancellationToken);
 
             return result;

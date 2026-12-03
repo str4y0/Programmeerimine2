@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.StaticFiles;
 
 namespace KooliProjekt.WebAPI.Controllers
 {
-    public class TeamsController : ApiControllerBase
+    public class TeamsController : AdminApiControllerBase
     {
         private readonly IMediator _mediator;
 

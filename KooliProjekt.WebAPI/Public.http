@@ -1,0 +1,473 @@
+﻿@host = http://localhost:5086
+
+############ LÕPPKASUTAJA (PUBLIC) API TESTID ############
+# Selle faili päringud kasutavad ainult PublicController'it (/api/Public/...) ning kolme kasutajat:
+#   admin  - Mart Tamm  (mart.tamm@example.com / Parool1!)  - ainult ettevalmistuseks ja õiguste kontrolliks
+#   Liis   - Liis Saar  (liis.saar@example.com  / Parool2!) - tavakasutaja A
+#   Jaan   - Jaan Kask  (jaan.kask@example.com  / Parool3!) - tavakasutaja B
+# (kasutajad tekivad seedi käigus, andmebaas peab olema puhas seedi andmetega)
+#
+# KASUTUS: käivita päringud ülevalt alla, ükshaaval (Send Request). Esimesena sisselogimised (1. osa),
+# sest nendest saadud tokenid salvestatakse muutujatesse.
+# Iga päringu juures on kommentaar, mida oodata (200 / 400 / 401 / 403 / 404).
+
+
+############ 1. SISSELOGIMINE ############
+
+### Login - admin
+# @name loginAdmin
+POST {{host}}/api/Authentication/authenticate
+Content-Type: application/json
+
+{ "email": "mart.tamm@example.com", "password": "Parool1!" }
+
+###
+
+@adminToken = {{loginAdmin.response.body.$.value}}
+
+### Login - Liis (tavakasutaja A)
+# @name loginLiis
+POST {{host}}/api/Authentication/authenticate
+Content-Type: application/json
+
+{ "email": "liis.saar@example.com", "password": "Parool2!" }
+
+###
+
+@liisToken = {{loginLiis.response.body.$.value}}
+
+### Login - Jaan (tavakasutaja B)
+# @name loginJaan
+POST {{host}}/api/Authentication/authenticate
+Content-Type: application/json
+
+{ "email": "jaan.kask@example.com", "password": "Parool3!" }
+
+###
+
+@jaanToken = {{loginJaan.response.body.$.value}}
+
+
+############ 2. ÕIGUSED: ADMIN vs TAVAKASUTAJA vs ANONÜÜMNE ############
+
+### Admin-päring ilma tokenita -> 401
+GET {{host}}/api/Users/list
+
+### Admin-päring tavakasutajaga (Liis) -> 403
+GET {{host}}/api/Users/list
+Authorization: Bearer {{liisToken}}
+
+### Admin-päring adminiga -> 200
+GET {{host}}/api/Users/list
+Authorization: Bearer {{adminToken}}
+
+### Public-päring ilma tokenita -> 401
+GET {{host}}/api/Public/myprofile
+
+### Public-päring tavakasutajaga -> 200
+GET {{host}}/api/Public/myprofile
+Authorization: Bearer {{liisToken}}
+
+
+############ 3. ETTEVALMISTUS: ADMIN LOOB TULEVIKUS TOIMUVA MÄNGU ############
+# Ennustada saab ainult mängule, mis pole alanud ja mille võistkonnad on teada.
+# Seedi järel on andmebaasis 70 mängu, seega uus mäng saab ID 71 (kui ID on muu, muuda @matchId).
+
+@matchId = 71
+
+### Admin: loo tulevane mäng (turniir 2, võistkonnad 3 ja 4)
+POST {{host}}/api/Matches/save
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{ "id": 0, "tournamentId": 2, "stage": 3, "startTime": "2030-07-01T18:00:00", "homeTeamId": 3, "awayTeamId": 4 }
+
+
+############ 4. REGISTREERUMINE ############
+
+### Register - uus kasutaja (ei vaja tokenit) -> 200, value = uue kasutaja id
+# Kui käivitad teist korda, saad 400 (e-post on juba kasutusel) - see on õige.
+POST {{host}}/api/Public/register
+Content-Type: application/json
+
+{ "name": "Test Osaleja", "email": "test.osaleja@example.com", "password": "Parool123!" }
+
+### Register - dubleeriv e-post -> 400
+POST {{host}}/api/Public/register
+Content-Type: application/json
+
+{ "name": "Duplikaat", "email": "liis.saar@example.com", "password": "Parool123!" }
+
+### Register - vigane e-post -> 400
+POST {{host}}/api/Public/register
+Content-Type: application/json
+
+{ "name": "Vigane", "email": "see-ei-ole-email", "password": "Parool123!" }
+
+### Register - liiga lühike parool -> 400
+POST {{host}}/api/Public/register
+Content-Type: application/json
+
+{ "name": "Lühike", "email": "luhike@example.com", "password": "abc" }
+
+### Register - katse saada admin-õigusi (role/isAdmin väljad ignoreeritakse) -> 200, aga tavakasutaja
+POST {{host}}/api/Public/register
+Content-Type: application/json
+
+{ "name": "Kelm", "email": "kelm@example.com", "password": "Parool123!", "isAdmin": true, "role": 1 }
+
+### Login - äsja registreeritud kasutaja -> 200
+# @name loginNew
+POST {{host}}/api/Authentication/authenticate
+Content-Type: application/json
+
+{ "email": "test.osaleja@example.com", "password": "Parool123!" }
+
+###
+
+@newToken = {{loginNew.response.body.$.value}}
+
+### Äsja registreeritud kasutaja ei pääse admin-API-sse -> 403
+GET {{host}}/api/Users/list
+Authorization: Bearer {{newToken}}
+
+### Kelm ei ole admin: login + admin-päring -> 403
+# @name loginKelm
+POST {{host}}/api/Authentication/authenticate
+Content-Type: application/json
+
+{ "email": "kelm@example.com", "password": "Parool123!" }
+
+###
+
+@kelmToken = {{loginKelm.response.body.$.value}}
+
+### Kelm: admin-päring -> 403
+GET {{host}}/api/Users/list
+Authorization: Bearer {{kelmToken}}
+
+
+############ 5. PROFIIL ############
+
+### Liis: minu profiil -> 200 (ainult Liis, ilma paroolita)
+GET {{host}}/api/Public/myprofile
+Authorization: Bearer {{liisToken}}
+
+### Jaan: minu profiil -> 200 (Jaani andmed, mitte Liisi omad)
+GET {{host}}/api/Public/myprofile
+Authorization: Bearer {{jaanToken}}
+
+### Liis: muuda nime -> 200
+PUT {{host}}/api/Public/updatemyprofile
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "name": "Liis Saar", "email": "liis.saar@example.com" }
+
+### Liis: võta Jaani e-post -> 400 (e-post on kasutusel)
+PUT {{host}}/api/Public/updatemyprofile
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "name": "Liis Saar", "email": "jaan.kask@example.com" }
+
+### Liis: vigane e-post -> 400
+PUT {{host}}/api/Public/updatemyprofile
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "name": "Liis Saar", "email": "vigane" }
+
+### Liis: vale praegune parool -> 400
+POST {{host}}/api/Public/changemypassword
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "currentPassword": "vale", "newPassword": "UusParool2!" }
+
+### Liis: uus parool sama mis vana -> 400
+POST {{host}}/api/Public/changemypassword
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "currentPassword": "Parool2!", "newPassword": "Parool2!" }
+
+### Liis: parooli vahetus -> 200
+POST {{host}}/api/Public/changemypassword
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "currentPassword": "Parool2!", "newPassword": "UusParool2!" }
+
+### Liis: vana parooliga ei saa enam sisse -> 400
+POST {{host}}/api/Authentication/authenticate
+Content-Type: application/json
+
+{ "email": "liis.saar@example.com", "password": "Parool2!" }
+
+### Liis: pane parool tagasi (et ülejäänud testid töötaksid) -> 200
+POST {{host}}/api/Public/changemypassword
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "currentPassword": "UusParool2!", "newPassword": "Parool2!" }
+
+
+############ 6. TURNIIRID, MÄNGUD, VÕISTKONNAD (avalik info) ############
+
+### Turniirid
+GET {{host}}/api/Public/tournaments?page=1&pageSize=10
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - otsing nime järgi
+GET {{host}}/api/Public/tournaments?search=Euro
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - VIGANE: pageSize = 1000 -> 400
+GET {{host}}/api/Public/tournaments?page=1&pageSize=1000
+Authorization: Bearer {{liisToken}}
+
+### Turniir 2 mängudega (iga mängu juures Liisi enda ennustus, kui see on)
+GET {{host}}/api/Public/tournament/2
+Authorization: Bearer {{liisToken}}
+
+### Turniir puudub -> 404
+GET {{host}}/api/Public/tournament/99999
+Authorization: Bearer {{liisToken}}
+
+### Mängud, millele saab veel ennustada (canPredict = true)
+GET {{host}}/api/Public/upcomingmatches?page=1&pageSize=10
+Authorization: Bearer {{liisToken}}
+
+### Mängud, millele saab ennustada - ainult ühest turniirist
+GET {{host}}/api/Public/upcomingmatches?tournamentId=2
+Authorization: Bearer {{liisToken}}
+
+### Mängud, millele Liis pole veel ennustanud
+GET {{host}}/api/Public/upcomingmatches?onlyWithoutMyPrediction=true
+Authorization: Bearer {{liisToken}}
+
+### Üks mäng (canPredict = true, myPrediction puudub, kuni Liis pole ennustanud)
+GET {{host}}/api/Public/match/{{matchId}}
+Authorization: Bearer {{liisToken}}
+
+### Mäng 1 on juba toimunud (canPredict = false, tulemus nähtav)
+GET {{host}}/api/Public/match/1
+Authorization: Bearer {{liisToken}}
+
+### Mängu ei ole -> 404
+GET {{host}}/api/Public/match/99999
+Authorization: Bearer {{liisToken}}
+
+### Võistkonna lipp (404, kui lippu pole; võistkonnale 3 võib admin lipu lisada failis KooliProjekt.WebAPI.http)
+GET {{host}}/api/Public/teamflag/3
+Authorization: Bearer {{liisToken}}
+
+
+############ 7. ENNUSTAMINE KAHE KASUTAJAGA ############
+
+### Liis: tee ennustus mängule -> 200, value = ennustuse id
+# @name predictLiis
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": {{matchId}}, "homeTeamGoals": 2, "awayTeamGoals": 1 }
+
+###
+
+@liisPredictionId = {{predictLiis.response.body.$.value}}
+
+### Liis: sama mäng uuesti -> 400 (ühele mängule saab ennustada ainult ühe korra)
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": {{matchId}}, "homeTeamGoals": 0, "awayTeamGoals": 0 }
+
+### Jaan: tee ennustus samale mängule -> 200 (teine kasutaja võib sama mängu ennustada)
+# @name predictJaan
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{jaanToken}}
+
+{ "matchId": {{matchId}}, "homeTeamGoals": 3, "awayTeamGoals": 3 }
+
+###
+
+@jaanPredictionId = {{predictJaan.response.body.$.value}}
+
+### Ennustamine - VIGANE: mäng on juba alanud (mäng 1) -> 400
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": 1, "homeTeamGoals": 1, "awayTeamGoals": 1 }
+
+### Ennustamine - VIGANE: võistkonnad on teadmata (mäng 69) -> 400
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": 69, "homeTeamGoals": 1, "awayTeamGoals": 1 }
+
+### Ennustamine - VIGANE: mängu ei ole -> 400
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": 99999, "homeTeamGoals": 1, "awayTeamGoals": 1 }
+
+### Ennustamine - VIGANE: negatiivsed väravad -> 400
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": {{matchId}}, "homeTeamGoals": -3, "awayTeamGoals": 100 }
+
+### Ennustamine - VIGANE: userId body's ignoreeritakse, ennustus tehakse alati tokeni omaniku nimel
+# (Jaan on juba sellele mängule ennustanud -> 400 "already predicted", mitte et Liis ennustaks Jaani nimel)
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{jaanToken}}
+
+{ "userId": 2, "matchId": {{matchId}}, "homeTeamGoals": 5, "awayTeamGoals": 5 }
+
+
+############ 8. TEISE KASUTAJA ANDMED: PÄRIMINE JA MUUTMINE (kõik peavad ebaõnnestuma) ############
+
+### Liis tahab näha Jaani ennustust -> 404
+GET {{host}}/api/Public/myprediction/{{jaanPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+### Liis tahab muuta Jaani ennustust -> 400 (ennustust ei leita Liisi enda ennustuste hulgast)
+PUT {{host}}/api/Public/changemyprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "predictionId": {{jaanPredictionId}}, "homeTeamGoals": 9, "awayTeamGoals": 9 }
+
+### Liis tahab tühistada Jaani ennustust -> 400
+DELETE {{host}}/api/Public/cancelmyprediction/{{jaanPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+### Jaan tahab näha Liisi ennustust -> 404
+GET {{host}}/api/Public/myprediction/{{liisPredictionId}}
+Authorization: Bearer {{jaanToken}}
+
+### Jaani ennustus on endiselt muutmata: 3 : 3 -> 200
+GET {{host}}/api/Public/myprediction/{{jaanPredictionId}}
+Authorization: Bearer {{jaanToken}}
+
+### Liisi "minu ennustused" sisaldab ainult Liisi ennustusi (Jaani oma pole seal)
+GET {{host}}/api/Public/mypredictions
+Authorization: Bearer {{liisToken}}
+
+### Jaani "minu ennustused" sisaldab ainult Jaani ennustusi
+GET {{host}}/api/Public/mypredictions
+Authorization: Bearer {{jaanToken}}
+
+### Mäng kahe kasutajaga: iga kasutaja näeb mängu juures ainult enda ennustust (Liis: 2:1)
+GET {{host}}/api/Public/match/{{matchId}}
+Authorization: Bearer {{liisToken}}
+
+### Sama mäng Jaaniga (Jaan: 3:3)
+GET {{host}}/api/Public/match/{{matchId}}
+Authorization: Bearer {{jaanToken}}
+
+
+############ 9. OMA ENNUSTUSE MUUTMINE JA TÜHISTAMINE ############
+
+### Liis: vaata oma ennustust -> 200 (2 : 1, canChange = true)
+GET {{host}}/api/Public/myprediction/{{liisPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+### Liis: muuda oma ennustust -> 200
+PUT {{host}}/api/Public/changemyprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "predictionId": {{liisPredictionId}}, "homeTeamGoals": 1, "awayTeamGoals": 0 }
+
+### Liis: kontrolli muudatust -> 200 (1 : 0)
+GET {{host}}/api/Public/myprediction/{{liisPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+### Liis: muutmine - VIGANE: negatiivsed väravad -> 400
+PUT {{host}}/api/Public/changemyprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "predictionId": {{liisPredictionId}}, "homeTeamGoals": -1, "awayTeamGoals": 0 }
+
+### Liis: minu tulevased ennustused (filter = Upcoming)
+GET {{host}}/api/Public/mypredictions?filter=Upcoming
+Authorization: Bearer {{liisToken}}
+
+### Liis: minu varasemad ennustused (filter = Past, ajalugu seedi andmetest)
+GET {{host}}/api/Public/mypredictions?filter=Past
+Authorization: Bearer {{liisToken}}
+
+### Liis: VIGANE filter -> 400
+GET {{host}}/api/Public/mypredictions?filter=Muu
+Authorization: Bearer {{liisToken}}
+
+### Liis: tühista oma ennustus -> 200
+DELETE {{host}}/api/Public/cancelmyprediction/{{liisPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+### Liis: tühista sama ennustus uuesti -> 400 (ennustust enam pole)
+DELETE {{host}}/api/Public/cancelmyprediction/{{liisPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+### Liis: ennusta uuesti (nüüd on see jälle lubatud) -> 200
+POST {{host}}/api/Public/makeprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "matchId": {{matchId}}, "homeTeamGoals": 2, "awayTeamGoals": 2 }
+
+### Liis: mängud, millele pole veel ennustanud (ei tohi sisaldada mängu 71)
+GET {{host}}/api/Public/upcomingmatches?onlyWithoutMyPrediction=true
+Authorization: Bearer {{liisToken}}
+
+### Ennustuse muutmine alanud mängul: Liisi ennustused seedis on juba alanud mängudele.
+# Seedi järel on Liisi (kasutaja 2) ennustuste ID-d 4, 5 ja 6 (kõik juba alanud mängudele).
+# Kui ID-d on teised, vaata õiged väärtused päringust mypredictions?filter=Past.
+@pastPredictionId = 4
+
+### Liis: ennustuse muutmine alanud mängul -> 400 (kui @pastPredictionId on Liisi enda ennustus)
+PUT {{host}}/api/Public/changemyprediction
+Content-Type: application/json
+Authorization: Bearer {{liisToken}}
+
+{ "predictionId": {{pastPredictionId}}, "homeTeamGoals": 1, "awayTeamGoals": 1 }
+
+### Liis: ennustuse tühistamine alanud mängul -> 400 (kui @pastPredictionId on Liisi enda ennustus)
+DELETE {{host}}/api/Public/cancelmyprediction/{{pastPredictionId}}
+Authorization: Bearer {{liisToken}}
+
+
+############ 10. PUNKTID, STATISTIKA JA EDETABEL ############
+
+### Liisi statistika (ainult Liisi punktid ja koht)
+GET {{host}}/api/Public/mystatistics
+Authorization: Bearer {{liisToken}}
+
+### Jaani statistika
+GET {{host}}/api/Public/mystatistics
+Authorization: Bearer {{jaanToken}}
+
+### Edetabel (isMe = true on päringu tegija enda rida)
+GET {{host}}/api/Public/leaderboard?page=1&pageSize=10
+Authorization: Bearer {{liisToken}}
+
+### Edetabel - VIGANE: page = 0 -> 400
+GET {{host}}/api/Public/leaderboard?page=0&pageSize=10
+Authorization: Bearer {{liisToken}}
+
+# PUNKTIDE ARVUTAMISE KONTROLL (admin + tavakasutaja):
+# 1) Admin: GET /api/Matches/get/33 (mäng 33 on ennustustega, vt. KooliProjekt.WebAPI.http)
+# 2) Admin: POST /api/Matches/save sama mängu andmetega, aga muuda homeTeamGoals / awayTeamGoals
+# 3) Selle mängu ennustajad näevad uusi punkte: GET /api/Public/mypredictions?filter=Past ja /api/Public/mystatistics
+#    (3 punkti täpse skoori, 1 punkt õige tulemuse, muidu 0)

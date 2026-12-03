@@ -168,18 +168,14 @@ namespace KooliProjekt.Application.Data
             context.SaveChanges();
         }
 
-        // 3 punkti täpse skoori eest, 1 punkt õige tulemuse (võit/viik) eest, muidu 0
+        // Punktide reegel asub klassis PredictionScoring (3 punkti täpse skoori eest, 1 punkt õige tulemuse eest)
         private static int CalculatePoints(Prediction prediction, Match match)
         {
-            if (prediction.HomeTeamGoals == match.HomeTeamGoals && prediction.AwayTeamGoals == match.AwayTeamGoals)
-            {
-                return 3;
-            }
-
-            var predicted = Math.Sign(prediction.HomeTeamGoals - prediction.AwayTeamGoals);
-            var actual = Math.Sign(match.HomeTeamGoals.Value - match.AwayTeamGoals.Value);
-
-            return predicted == actual ? 1 : 0;
+            return PredictionScoring.Calculate(
+                prediction.HomeTeamGoals,
+                prediction.AwayTeamGoals,
+                match.HomeTeamGoals.Value,
+                match.AwayTeamGoals.Value);
         }
 
         private static int RandomGoals(Random random)

@@ -1,5 +1,6 @@
 ﻿using KooliProjekt.Application.Infrastructure.Results;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
@@ -24,16 +25,28 @@ namespace KooliProjekt.WebAPI.Controllers
                 NullValueHandling = NullValueHandling.Ignore
             };
 
+        // Vastus on JSON ja seda ka kliendile teatatakse (Content-Type: application/json).
+        // Seda on vaja, et veebileht/äpp (fetch, axios jne) ja .http failid oskaksid vastust JSON-ina lugeda.
+        private static IActionResult JsonContent(string serialized, int statusCode)
+        {
+            return new ContentResult
+            {
+                Content = serialized,
+                ContentType = "application/json",
+                StatusCode = statusCode
+            };
+        }
+
         protected IActionResult Result(OperationResult result)
         {
             var serialized = JsonConvert.SerializeObject(result, _serializerSettings);
 
             if (result.HasErrors)
             {
-                return BadRequest(serialized);
+                return JsonContent(serialized, StatusCodes.Status400BadRequest);
             }
 
-            return Ok(serialized);
+            return JsonContent(serialized, StatusCodes.Status200OK);
         }
 
         protected IActionResult Result<T>(OperationResult<T> result)
@@ -42,7 +55,7 @@ namespace KooliProjekt.WebAPI.Controllers
 
             if (result.HasErrors)
             {
-                return BadRequest(serialized);
+                return JsonContent(serialized, StatusCodes.Status400BadRequest);
             }
 
             if (result.Value == null)
@@ -50,7 +63,7 @@ namespace KooliProjekt.WebAPI.Controllers
                 return NotFound();
             }
 
-            return Ok(serialized);
+            return JsonContent(serialized, StatusCodes.Status200OK);
         }
     }
 }
