@@ -1,25 +1,25 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class MyPredictionsQueryHandler : IRequestHandler<MyPredictionsQuery, OperationResult<PagedResult<MyPredictionDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public MyPredictionsQueryHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public MyPredictionsQueryHandler(IPredictionRepository predictionRepository, IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -36,25 +36,22 @@ namespace KooliProjekt.Application.Features.Public
             var currentUserId = userId.Value;
             var now = DateTime.UtcNow;
 
-            // Alati ainult sisseloginud kasutaja enda ennustused
-            var predictions = _dbContext.Predictions
-                .AsNoTracking()
-                .Where(prediction => prediction.UserId == currentUserId);
-
+            // null = kõik, true = mängud, mis pole veel alanud, false = alanud või lõppenud mängud
+            bool? upcomingMatches = null;
             if (request.Filter == MyPredictionsFilter.Upcoming)
             {
-                predictions = predictions.Where(prediction => prediction.Match.StartTime > now);
+                upcomingMatches = true;
             }
             else if (request.Filter == MyPredictionsFilter.Past)
             {
-                predictions = predictions.Where(prediction => prediction.Match.StartTime <= now);
+                upcomingMatches = false;
             }
 
-            result.Value = await predictions
-                .OrderByDescending(prediction => prediction.Match.StartTime)
-                .ThenBy(prediction => prediction.Id)
-                .ToMyPredictionDto(now)
-                .GetPagedAsync(request.Page, request.PageSize);
+            // Alati ainult sisseloginud kasutaja enda ennustused
+            var predictions = await _predictionRepository.ListByUserAsync(
+                currentUserId, upcomingMatches, now, request.Page, request.PageSize);
+
+            result.Value = predictions.Map(prediction => prediction.ToMyPredictionDto(now));
 
             return result;
         }

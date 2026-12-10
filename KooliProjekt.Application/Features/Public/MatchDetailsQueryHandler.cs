@@ -1,24 +1,29 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class MatchDetailsQueryHandler : IRequestHandler<MatchDetailsQuery, OperationResult<PublicMatchDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IMatchRepository _matchRepository;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public MatchDetailsQueryHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public MatchDetailsQueryHandler(
+            IMatchRepository matchRepository,
+            IPredictionRepository predictionRepository,
+            IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _matchRepository = matchRepository;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -34,20 +39,18 @@ namespace KooliProjekt.Application.Features.Public
 
             var now = DateTime.UtcNow;
 
-            var match = await _dbContext.Matches
-                .AsNoTracking()
-                .Where(item => item.Id == request.Id)
-                .ToPublicMatchDto(now)
-                .FirstOrDefaultAsync(cancellationToken);
-
+            var match = await _matchRepository.GetByIdAsync(request.Id);
             if (match == null)
             {
                 return result;
             }
 
-            await _dbContext.AttachMyPredictionsAsync(new[] { match }, userId.Value, cancellationToken);
+            var dto = match.ToPublicMatchDto(now);
 
-            result.Value = match;
+            var myPredictions = await _predictionRepository.ListByUserAndMatchesAsync(userId.Value, new[] { dto.Id });
+            new[] { dto }.AttachMyPredictions(myPredictions);
+
+            result.Value = dto;
 
             return result;
         }

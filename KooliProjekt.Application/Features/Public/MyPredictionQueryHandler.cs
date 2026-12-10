@@ -1,24 +1,24 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class MyPredictionQueryHandler : IRequestHandler<MyPredictionQuery, OperationResult<MyPredictionDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public MyPredictionQueryHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public MyPredictionQueryHandler(IPredictionRepository predictionRepository, IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -35,11 +35,13 @@ namespace KooliProjekt.Application.Features.Public
             var currentUserId = userId.Value;
 
             // Ennustus peab kuuluma sisseloginud kasutajale, muidu jääb Value tühjaks ja vastus on 404
-            result.Value = await _dbContext.Predictions
-                .AsNoTracking()
-                .Where(prediction => prediction.Id == request.Id && prediction.UserId == currentUserId)
-                .ToMyPredictionDto(DateTime.UtcNow)
-                .FirstOrDefaultAsync(cancellationToken);
+            var prediction = await _predictionRepository.GetByIdForUserAsync(request.Id, currentUserId);
+            if (prediction == null)
+            {
+                return result;
+            }
+
+            result.Value = prediction.ToMyPredictionDto(DateTime.UtcNow);
 
             return result;
         }

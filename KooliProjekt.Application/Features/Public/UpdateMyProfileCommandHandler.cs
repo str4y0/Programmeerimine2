@@ -1,7 +1,9 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -11,12 +13,12 @@ namespace KooliProjekt.Application.Features.Public
 {
     public class UpdateMyProfileCommandHandler : IRequestHandler<UpdateMyProfileCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUserRepository _userRepository;
         private readonly IUserProvider _userProvider;
 
-        public UpdateMyProfileCommandHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public UpdateMyProfileCommandHandler(IUserRepository userRepository, IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _userRepository = userRepository;
             _userProvider = userProvider;
         }
 
@@ -32,9 +34,7 @@ namespace KooliProjekt.Application.Features.Public
 
             var currentUserId = userId.Value;
 
-            var user = await _dbContext.Users
-                .Where(item => item.Id == currentUserId)
-                .FirstOrDefaultAsync(cancellationToken);
+            var user = await _userRepository.GetByIdAsync(currentUserId);
             if (user == null)
             {
                 return result.AddError(PublicMessages.UserNotFound);
@@ -43,8 +43,7 @@ namespace KooliProjekt.Application.Features.Public
             var email = request.Email.Trim();
 
             // E-post peab jääma unikaalseks: teise kasutaja e-posti ei tohi võtta
-            var emailTaken = await _dbContext.Users
-                .AnyAsync(item => item.Email == email && item.Id != currentUserId, cancellationToken);
+            var emailTaken = await _userRepository.IsEmailTakenAsync(email, currentUserId);
             if (emailTaken)
             {
                 return result.AddPropertyError("Email", PublicMessages.EmailTaken);
@@ -55,7 +54,7 @@ namespace KooliProjekt.Application.Features.Public
 
             try
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await _userRepository.UpdateAsync(user);
             }
             catch (DbUpdateException)
             {

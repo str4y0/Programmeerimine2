@@ -1,20 +1,22 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Tournaments
 {
     public class SaveTournamentCommandHandler : IRequestHandler<SaveTournamentCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly ITournamentRepository _tournamentRepository;
 
-        public SaveTournamentCommandHandler(ApplicationDbContext dbContext)
+        public SaveTournamentCommandHandler(ITournamentRepository tournamentRepository)
         {
-            _dbContext = dbContext;
+            _tournamentRepository = tournamentRepository;
         }
 
         public async Task<OperationResult> Handle(SaveTournamentCommand request, CancellationToken cancellationToken)
@@ -26,11 +28,10 @@ namespace KooliProjekt.Application.Features.Tournaments
             if (request.Id == 0)
             {
                 item = new Tournament();
-                _dbContext.Tournaments.Add(item);
             }
             else
             {
-                item = await _dbContext.Tournaments.FindAsync(new object[] { request.Id }, cancellationToken);
+                item = await _tournamentRepository.GetByIdAsync(request.Id);
                 if (item == null)
                 {
                     return result.AddPropertyError("Id", "Cannot find tournament with ID " + request.Id);
@@ -39,7 +40,14 @@ namespace KooliProjekt.Application.Features.Tournaments
 
             item.Name = request.Name;
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            if (request.Id == 0)
+            {
+                await _tournamentRepository.AddAsync(item);
+            }
+            else
+            {
+                await _tournamentRepository.UpdateAsync(item);
+            }
 
             return result;
         }

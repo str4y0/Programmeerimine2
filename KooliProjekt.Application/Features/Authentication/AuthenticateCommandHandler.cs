@@ -1,15 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Security.Claims;
 using KooliProjekt.Application.Authentication;
 using KooliProjekt.Application.Authentication.Jwt;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Authentication
 {
@@ -18,12 +17,12 @@ namespace KooliProjekt.Application.Features.Authentication
         private const string InvalidCredentialsError = "Invalid e-mail or password.";
         private const string AdminRole = "Admin";
 
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUserRepository _userRepository;
         private readonly JwtTokenBuilder _tokenBuilder;
 
-        public AuthenticateCommandHandler(ApplicationDbContext dbContext, JwtTokenBuilder tokenBuilder)
+        public AuthenticateCommandHandler(IUserRepository userRepository, JwtTokenBuilder tokenBuilder)
         {
-            _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+            _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
             _tokenBuilder = tokenBuilder ?? throw new ArgumentNullException(nameof(tokenBuilder));
         }
 
@@ -35,9 +34,7 @@ namespace KooliProjekt.Application.Features.Authentication
             }
 
             var response = new OperationResult<string>();
-            var user = await _dbContext
-                .Users
-                .FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+            var user = await _userRepository.GetByEmailAsync(request.Email);
 
             if (user == null ||
                 string.IsNullOrEmpty(request.Password) ||

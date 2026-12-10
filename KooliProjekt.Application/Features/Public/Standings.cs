@@ -1,9 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
-using Microsoft.EntityFrameworkCore;
+using KooliProjekt.Application.Data.Repositories;
 
 namespace KooliProjekt.Application.Features.Public
 {
@@ -19,22 +19,22 @@ namespace KooliProjekt.Application.Features.Public
     // Edetabeli arvutus, mida kasutavad nii edetabel (LeaderboardQuery) kui ka minu koht (MyStatisticsQuery)
     internal static class StandingsLoader
     {
-        public static async Task<List<Standing>> LoadAsync(ApplicationDbContext dbContext, CancellationToken cancellationToken)
+        public static async Task<List<Standing>> LoadAsync(
+            IUserRepository userRepository,
+            IPredictionRepository predictionRepository)
         {
-            // Punktid arvutatakse samal viisil nagu ListUsersQueryHandler'is
-            var standings = await dbContext.Users
-                .AsNoTracking()
+            var users = await userRepository.ListAllAsync();
+
+            // Kasutaja, kellel pole ühtegi ennustust, saab 0 punkti
+            var totalPoints = await predictionRepository.GetTotalPointsByUserAsync();
+
+            var standings = users
                 .Select(user => new Standing
                 {
                     UserId = user.Id,
                     Name = user.Name,
-                    TotalPoints = dbContext.Predictions
-                        .Where(prediction => prediction.UserId == user.Id)
-                        .Sum(prediction => prediction.Points ?? 0)
+                    TotalPoints = totalPoints.TryGetValue(user.Id, out var points) ? points : 0
                 })
-                .ToListAsync(cancellationToken);
-
-            standings = standings
                 .OrderByDescending(standing => standing.TotalPoints)
                 .ThenBy(standing => standing.Name)
                 .ThenBy(standing => standing.UserId)

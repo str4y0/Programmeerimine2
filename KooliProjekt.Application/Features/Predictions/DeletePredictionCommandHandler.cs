@@ -1,34 +1,34 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Predictions
 {
     public class DeletePredictionCommandHandler : IRequestHandler<DeletePredictionCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
 
-        public DeletePredictionCommandHandler(ApplicationDbContext dbContext)
+        public DeletePredictionCommandHandler(IPredictionRepository predictionRepository)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
         }
 
         public async Task<OperationResult> Handle(DeletePredictionCommand request, CancellationToken cancellationToken)
         {
             var result = new OperationResult();
 
-            var deleted = await _dbContext.Predictions
-                .Where(item => item.Id == request.Id)
-                .ExecuteDeleteAsync(cancellationToken);
-
-            if (deleted == 0)
+            var prediction = await _predictionRepository.GetByIdAsync(request.Id);
+            if (prediction == null)
             {
                 return result.AddPropertyError("Id", "Cannot find prediction with ID " + request.Id);
             }
+
+            await _predictionRepository.DeleteAsync(request.Id);
 
             return result;
         }

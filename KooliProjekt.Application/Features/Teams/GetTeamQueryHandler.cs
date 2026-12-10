@@ -1,35 +1,39 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Teams
 {
     public class GetTeamQueryHandler : IRequestHandler<GetTeamQuery, OperationResult<TeamDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly ITeamRepository _teamRepository;
 
-        public GetTeamQueryHandler(ApplicationDbContext dbContext)
+        public GetTeamQueryHandler(ITeamRepository teamRepository)
         {
-            _dbContext = dbContext;
+            _teamRepository = teamRepository;
         }
 
         public async Task<OperationResult<TeamDto>> Handle(GetTeamQuery request, CancellationToken cancellationToken)
         {
             var result = new OperationResult<TeamDto>();
-            result.Value = await _dbContext.Teams
-                .AsNoTracking()
-                .Where(team => team.Id == request.Id)
-                .Select(team => new TeamDto
-                {
-                    Id = team.Id,
-                    Name = team.Name
-                })
-                .FirstOrDefaultAsync(cancellationToken);
+
+            var team = await _teamRepository.GetByIdAsync(request.Id);
+            if (team == null)
+            {
+                return result;
+            }
+
+            result.Value = new TeamDto
+            {
+                Id = team.Id,
+                Name = team.Name
+            };
 
             return result;
         }

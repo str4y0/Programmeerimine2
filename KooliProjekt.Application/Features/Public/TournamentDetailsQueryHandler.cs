@@ -1,24 +1,32 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class TournamentDetailsQueryHandler : IRequestHandler<TournamentDetailsQuery, OperationResult<PublicTournamentDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly ITournamentRepository _tournamentRepository;
+        private readonly IMatchRepository _matchRepository;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public TournamentDetailsQueryHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public TournamentDetailsQueryHandler(
+            ITournamentRepository tournamentRepository,
+            IMatchRepository matchRepository,
+            IPredictionRepository predictionRepository,
+            IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _tournamentRepository = tournamentRepository;
+            _matchRepository = matchRepository;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -34,33 +42,27 @@ namespace KooliProjekt.Application.Features.Public
 
             var now = DateTime.UtcNow;
 
-            var tournament = await _dbContext.Tournaments
-                .AsNoTracking()
-                .Where(item => item.Id == request.Id)
-                .Select(item => new PublicTournamentDto
-                {
-                    Id = item.Id,
-                    Name = item.Name
-                })
-                .FirstOrDefaultAsync(cancellationToken);
-
+            var tournament = await _tournamentRepository.GetByIdAsync(request.Id);
             if (tournament == null)
             {
                 return result;
             }
 
-            tournament.Matches = await _dbContext.Matches
-                .AsNoTracking()
-                .Where(match => match.TournamentId == request.Id)
-                .OrderBy(match => match.StartTime)
-                .ThenBy(match => match.Id)
-                .ToPublicMatchDto(now)
-                .ToListAsync(cancellationToken);
+            var matches = await _matchRepository.ListByTournamentAsync(request.Id);
+
+            var dto = new PublicTournamentDto
+            {
+                Id = tournament.Id,
+                Name = tournament.Name,
+                Matches = matches.Select(match => match.ToPublicMatchDto(now)).ToList()
+            };
 
             // Iga mängu juurde ainult sisseloginud kasutaja enda ennustus
-            await _dbContext.AttachMyPredictionsAsync(tournament.Matches, userId.Value, cancellationToken);
+            var myPredictions = await _predictionRepository.ListByUserAndMatchesAsync(
+                userId.Value, dto.Matches.Select(match => match.Id));
+            dto.Matches.AttachMyPredictions(myPredictions);
 
-            result.Value = tournament;
+            result.Value = dto;
 
             return result;
         }

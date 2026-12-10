@@ -1,23 +1,24 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure.Files;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class TeamFlagQueryHandler : IRequestHandler<TeamFlagQuery, OperationResult<FileDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly ITeamRepository _teamRepository;
         private readonly IFileClient _fileClient;
 
-        public TeamFlagQueryHandler(ApplicationDbContext dbContext, IFileClient fileClient)
+        public TeamFlagQueryHandler(ITeamRepository teamRepository, IFileClient fileClient)
         {
-            _dbContext = dbContext;
+            _teamRepository = teamRepository;
             _fileClient = fileClient;
         }
 
@@ -25,9 +26,8 @@ namespace KooliProjekt.Application.Features.Public
         {
             var result = new OperationResult<FileDto>();
 
-            var teamExists = await _dbContext.Teams
-                .AnyAsync(team => team.Id == request.TeamId, cancellationToken);
-            if (!teamExists)
+            var team = await _teamRepository.GetByIdAsync(request.TeamId);
+            if (team == null)
             {
                 return result;
             }

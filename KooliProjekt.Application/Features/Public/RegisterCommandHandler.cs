@@ -1,8 +1,11 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Authentication;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -11,11 +14,11 @@ namespace KooliProjekt.Application.Features.Public
 {
     public class RegisterCommandHandler : IRequestHandler<RegisterCommand, OperationResult<int?>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUserRepository _userRepository;
 
-        public RegisterCommandHandler(ApplicationDbContext dbContext)
+        public RegisterCommandHandler(IUserRepository userRepository)
         {
-            _dbContext = dbContext;
+            _userRepository = userRepository;
         }
 
         public async Task<OperationResult<int?>> Handle(RegisterCommand request, CancellationToken cancellationToken)
@@ -24,8 +27,7 @@ namespace KooliProjekt.Application.Features.Public
 
             var email = request.Email.Trim();
 
-            var emailTaken = await _dbContext.Users
-                .AnyAsync(item => item.Email == email, cancellationToken);
+            var emailTaken = await _userRepository.IsEmailTakenAsync(email);
             if (emailTaken)
             {
                 return result.AddPropertyError("Email", PublicMessages.EmailTaken);
@@ -41,11 +43,9 @@ namespace KooliProjekt.Application.Features.Public
                 IsAdmin = false
             };
 
-            _dbContext.Users.Add(user);
-
             try
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await _userRepository.AddAsync(user);
             }
             catch (DbUpdateException)
             {

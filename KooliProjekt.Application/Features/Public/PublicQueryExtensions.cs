@@ -5,17 +5,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
 using KooliProjekt.Application.Dto;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
-    // Public feature'i päringute ühised abimeetodid
+    // Public feature'i ühised entity => DTO teisendused
     internal static class PublicQueryExtensions
     {
-        // Teisendab mängud lõppkasutaja kujule. Kasutaja enda ennustus lisatakse eraldi (AttachMyPredictionsAsync).
-        public static IQueryable<PublicMatchDto> ToPublicMatchDto(this IQueryable<Match> matches, DateTime now)
+        // Teisendab mängu lõppkasutaja kujule. Kasutaja enda ennustus lisatakse eraldi (AttachMyPredictions).
+        // Mängul peavad olema laetud Tournament, HomeTeam ja AwayTeam.
+        public static PublicMatchDto ToPublicMatchDto(this Match match, DateTime now)
         {
-            return matches.Select(match => new PublicMatchDto
+            return new PublicMatchDto
             {
                 Id = match.Id,
                 TournamentId = match.TournamentId,
@@ -23,48 +23,23 @@ namespace KooliProjekt.Application.Features.Public
                 Stage = match.Stage,
                 StartTime = match.StartTime,
                 HomeTeamId = match.HomeTeamId,
-                HomeTeamName = match.HomeTeam.Name,
+                HomeTeamName = match.HomeTeam?.Name,
                 AwayTeamId = match.AwayTeamId,
-                AwayTeamName = match.AwayTeam.Name,
+                AwayTeamName = match.AwayTeam?.Name,
                 HomeTeamGoals = match.HomeTeamGoals,
                 AwayTeamGoals = match.AwayTeamGoals,
                 CanPredict = match.HomeTeamId != null && match.AwayTeamId != null && match.StartTime > now
-            });
+            };
         }
 
-        // Lisab mängudele sisseloginud kasutaja enda ennustused. Teiste kasutajate ennustusi ei loeta üldse.
-        public static async Task AttachMyPredictionsAsync(
-            this ApplicationDbContext dbContext,
-            IEnumerable<PublicMatchDto> matches,
-            int userId,
-            CancellationToken cancellationToken)
+        // Lisab mängudele sisseloginud kasutaja enda ennustused. Teiste kasutajate ennustusi ei loeta üldse
+        // (repository'st küsitakse ainult selle kasutaja ennustusi).
+        public static void AttachMyPredictions(this IEnumerable<PublicMatchDto> matches, IEnumerable<Prediction> myPredictions)
         {
-            var matchList = matches.ToList();
-            if (matchList.Count == 0)
-            {
-                return;
-            }
-
-            var matchIds = matchList.Select(match => match.Id).ToList();
-
-            var myPredictions = await dbContext.Predictions
-                .AsNoTracking()
-                .Where(prediction => prediction.UserId == userId && matchIds.Contains(prediction.MatchId))
-                .Select(prediction => new
-                {
-                    prediction.Id,
-                    prediction.MatchId,
-                    prediction.HomeTeamGoals,
-                    prediction.AwayTeamGoals,
-                    prediction.PredictedAt,
-                    prediction.Points
-                })
-                .ToListAsync(cancellationToken);
-
             // Kasutaja + mäng on unikaalne, seega ühel mängul on kasutajal maksimaalselt üks ennustus
-            var byMatchId = myPredictions.ToDictionary(item => item.MatchId);
+            var byMatchId = myPredictions.ToDictionary(prediction => prediction.MatchId);
 
-            foreach (var match in matchList)
+            foreach (var match in matches)
             {
                 if (byMatchId.TryGetValue(match.Id, out var mine))
                 {
@@ -80,10 +55,11 @@ namespace KooliProjekt.Application.Features.Public
             }
         }
 
-        // Teisendab ennustused ennustuste ajaloo kujule. Filtreerimine (kasutaja järgi) tehakse enne seda.
-        public static IQueryable<MyPredictionDto> ToMyPredictionDto(this IQueryable<Prediction> predictions, DateTime now)
+        // Teisendab ennustuse ennustuste ajaloo kujule. Ennustusel peavad olema laetud Match, Match.Tournament,
+        // Match.HomeTeam ja Match.AwayTeam.
+        public static MyPredictionDto ToMyPredictionDto(this Prediction prediction, DateTime now)
         {
-            return predictions.Select(prediction => new MyPredictionDto
+            return new MyPredictionDto
             {
                 Id = prediction.Id,
                 MatchId = prediction.MatchId,
@@ -91,9 +67,9 @@ namespace KooliProjekt.Application.Features.Public
                 Stage = prediction.Match.Stage,
                 MatchStartTime = prediction.Match.StartTime,
                 HomeTeamId = prediction.Match.HomeTeamId,
-                HomeTeamName = prediction.Match.HomeTeam.Name,
+                HomeTeamName = prediction.Match.HomeTeam?.Name,
                 AwayTeamId = prediction.Match.AwayTeamId,
-                AwayTeamName = prediction.Match.AwayTeam.Name,
+                AwayTeamName = prediction.Match.AwayTeam?.Name,
                 PredictedHomeGoals = prediction.HomeTeamGoals,
                 PredictedAwayGoals = prediction.AwayTeamGoals,
                 PredictedAt = prediction.PredictedAt,
@@ -101,7 +77,7 @@ namespace KooliProjekt.Application.Features.Public
                 ActualAwayGoals = prediction.Match.AwayTeamGoals,
                 Points = prediction.Points,
                 CanChange = prediction.Match.StartTime > now
-            });
+            };
         }
     }
 }

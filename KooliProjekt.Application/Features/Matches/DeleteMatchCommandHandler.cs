@@ -1,20 +1,21 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Matches
 {
     public class DeleteMatchCommandHandler : IRequestHandler<DeleteMatchCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IMatchRepository _matchRepository;
 
-        public DeleteMatchCommandHandler(ApplicationDbContext dbContext)
+        public DeleteMatchCommandHandler(IMatchRepository matchRepository)
         {
-            _dbContext = dbContext;
+            _matchRepository = matchRepository;
         }
 
         public async Task<OperationResult> Handle(DeleteMatchCommand request, CancellationToken cancellationToken)
@@ -23,14 +24,13 @@ namespace KooliProjekt.Application.Features.Matches
 
             // Mängu, millele on ennustusi tehtud, ei saa kustutada (vt. DeleteMatchCommandValidator)
 
-            var deleted = await _dbContext.Matches
-                .Where(item => item.Id == request.Id)
-                .ExecuteDeleteAsync(cancellationToken);
-
-            if (deleted == 0)
+            var match = await _matchRepository.GetByIdAsync(request.Id);
+            if (match == null)
             {
                 return result.AddPropertyError("Id", "Cannot find match with ID " + request.Id);
             }
+
+            await _matchRepository.DeleteAsync(request.Id);
 
             return result;
         }

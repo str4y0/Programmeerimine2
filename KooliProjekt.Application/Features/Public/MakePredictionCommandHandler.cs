@@ -1,8 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
@@ -15,12 +17,20 @@ namespace KooliProjekt.Application.Features.Public
         private const string AlreadyPredictedError =
             "You have already predicted this match. Change your existing prediction instead.";
 
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
+        private readonly IUserRepository _userRepository;
+        private readonly IMatchRepository _matchRepository;
         private readonly IUserProvider _userProvider;
 
-        public MakePredictionCommandHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public MakePredictionCommandHandler(
+            IPredictionRepository predictionRepository,
+            IUserRepository userRepository,
+            IMatchRepository matchRepository,
+            IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
+            _userRepository = userRepository;
+            _matchRepository = matchRepository;
             _userProvider = userProvider;
         }
 
@@ -37,18 +47,13 @@ namespace KooliProjekt.Application.Features.Public
             var currentUserId = userId.Value;
             var now = DateTime.UtcNow;
 
-            var userExists = await _dbContext.Users
-                .AnyAsync(user => user.Id == currentUserId, cancellationToken);
-            if (!userExists)
+            var user = await _userRepository.GetByIdAsync(currentUserId);
+            if (user == null)
             {
                 return result.AddError(PublicMessages.UserNotFound);
             }
 
-            var match = await _dbContext.Matches
-                .AsNoTracking()
-                .Where(item => item.Id == request.MatchId)
-                .Select(item => new { item.HomeTeamId, item.AwayTeamId, item.StartTime })
-                .FirstOrDefaultAsync(cancellationToken);
+            var match = await _matchRepository.GetByIdAsync(request.MatchId);
 
             if (match == null)
             {
@@ -68,8 +73,7 @@ namespace KooliProjekt.Application.Features.Public
             }
 
             // Ühele mängule saab teha ainult ühe ennustuse
-            var alreadyPredicted = await _dbContext.Predictions
-                .AnyAsync(prediction => prediction.UserId == currentUserId && prediction.MatchId == request.MatchId, cancellationToken);
+            var alreadyPredicted = await _predictionRepository.ExistsAsync(currentUserId, request.MatchId);
             if (alreadyPredicted)
             {
                 return result.AddPropertyError("MatchId", AlreadyPredictedError);
@@ -84,11 +88,9 @@ namespace KooliProjekt.Application.Features.Public
                 PredictedAt = now
             };
 
-            _dbContext.Predictions.Add(newPrediction);
-
             try
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await _predictionRepository.AddAsync(newPrediction);
             }
             catch (DbUpdateException)
             {

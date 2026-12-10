@@ -4,6 +4,7 @@ using FluentValidation;
 using KooliProjekt.Application.Authentication.Jwt;
 using KooliProjekt.Application.Behaviors;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Files;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -70,6 +71,14 @@ namespace KooliProjekt.WebAPI
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<IUserProvider, WebUserProvider>();
             builder.Services.AddAuthorization();
+
+            // Repositoryd ja UnitOfWork (ühe päringu jooksul jagavad nad sama ApplicationDbContext'i)
+            builder.Services.AddScoped<IUserRepository, UserRepository>();
+            builder.Services.AddScoped<ITournamentRepository, TournamentRepository>();
+            builder.Services.AddScoped<ITeamRepository, TeamRepository>();
+            builder.Services.AddScoped<IMatchRepository, MatchRepository>();
+            builder.Services.AddScoped<IPredictionRepository, PredictionRepository>();
+            builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
             // Failide asukoht kettal (vt. appsettings.json -> FilesRoot)
             var filesRoot = builder.Configuration["FilesRoot"];

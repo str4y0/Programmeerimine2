@@ -1,23 +1,23 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class CancelMyPredictionCommandHandler : IRequestHandler<CancelMyPredictionCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public CancelMyPredictionCommandHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public CancelMyPredictionCommandHandler(IPredictionRepository predictionRepository, IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -34,10 +34,7 @@ namespace KooliProjekt.Application.Features.Public
             var currentUserId = userId.Value;
 
             // Ainult sisseloginud kasutaja enda ennustus (vt. ChangeMyPredictionCommandHandler)
-            var prediction = await _dbContext.Predictions
-                .Include(item => item.Match)
-                .Where(item => item.Id == request.PredictionId && item.UserId == currentUserId)
-                .FirstOrDefaultAsync(cancellationToken);
+            var prediction = await _predictionRepository.GetByIdForUserAsync(request.PredictionId, currentUserId);
 
             if (prediction == null)
             {
@@ -49,9 +46,7 @@ namespace KooliProjekt.Application.Features.Public
                 return result.AddPropertyError("PredictionId", "The prediction can be cancelled only until the match starts.");
             }
 
-            _dbContext.Predictions.Remove(prediction);
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _predictionRepository.DeleteAsync(prediction.Id);
 
             return result;
         }

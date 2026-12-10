@@ -1,9 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
-using KooliProjekt.Application.Data;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Paging;
 using KooliProjekt.Application.Infrastructure.Results;
@@ -13,12 +14,17 @@ namespace KooliProjekt.Application.Features.Public
 {
     public class LeaderboardQueryHandler : IRequestHandler<LeaderboardQuery, OperationResult<PagedResult<LeaderboardItemDto>>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUserRepository _userRepository;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public LeaderboardQueryHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public LeaderboardQueryHandler(
+            IUserRepository userRepository,
+            IPredictionRepository predictionRepository,
+            IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _userRepository = userRepository;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -35,7 +41,7 @@ namespace KooliProjekt.Application.Features.Public
             var currentUserId = userId.Value;
 
             // Kohad arvutatakse kõigi kasutajate peale, seejärel võetakse soovitud lehekülg
-            var standings = await StandingsLoader.LoadAsync(_dbContext, cancellationToken);
+            var standings = await StandingsLoader.LoadAsync(_userRepository, _predictionRepository);
 
             var page = Math.Max(request.Page, 1);
             var pageSize = request.PageSize <= 0 ? 10 : request.PageSize;

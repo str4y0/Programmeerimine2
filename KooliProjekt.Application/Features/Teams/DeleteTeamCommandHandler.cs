@@ -1,22 +1,28 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Files;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Teams
 {
     public class DeleteTeamCommandHandler : IRequestHandler<DeleteTeamCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly ITeamRepository _teamRepository;
+        private readonly IMatchRepository _matchRepository;
         private readonly IFileClient _fileClient;
 
-        public DeleteTeamCommandHandler(ApplicationDbContext dbContext, IFileClient fileClient)
+        public DeleteTeamCommandHandler(
+            ITeamRepository teamRepository,
+            IMatchRepository matchRepository,
+            IFileClient fileClient)
         {
-            _dbContext = dbContext;
+            _teamRepository = teamRepository;
+            _matchRepository = matchRepository;
             _fileClient = fileClient;
         }
 
@@ -26,21 +32,19 @@ namespace KooliProjekt.Application.Features.Teams
 
             // Mängu võõrvõtmel Teams'i suunas pole kaskaadkustutamist,
             // seega tiimi, mis on mängudes kasutusel, kustutada ei saa
-            var inUse = await _dbContext.Matches
-                .AnyAsync(match => match.HomeTeamId == request.Id || match.AwayTeamId == request.Id, cancellationToken);
+            var inUse = await _matchRepository.IsTeamUsedAsync(request.Id);
             if (inUse)
             {
                 return result.AddPropertyError("Id", "Team is used in matches and cannot be deleted");
             }
 
-            var deleted = await _dbContext.Teams
-                .Where(item => item.Id == request.Id)
-                .ExecuteDeleteAsync(cancellationToken);
-
-            if (deleted == 0)
+            var team = await _teamRepository.GetByIdAsync(request.Id);
+            if (team == null)
             {
                 return result.AddPropertyError("Id", "Cannot find team with ID " + request.Id);
             }
+
+            await _teamRepository.DeleteAsync(request.Id);
 
             // Kustutatud võistkonna failid ei tohi kettale alles jääda.
             // Failid kustutame alles pärast andmebaasist kustutamist: kui andmebaasi

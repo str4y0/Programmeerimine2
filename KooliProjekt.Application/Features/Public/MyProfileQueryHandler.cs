@@ -1,23 +1,24 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Dto;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class MyProfileQueryHandler : IRequestHandler<MyProfileQuery, OperationResult<MyProfileDto>>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IUserRepository _userRepository;
         private readonly IUserProvider _userProvider;
 
-        public MyProfileQueryHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public MyProfileQueryHandler(IUserRepository userRepository, IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _userRepository = userRepository;
             _userProvider = userProvider;
         }
 
@@ -33,19 +34,21 @@ namespace KooliProjekt.Application.Features.Public
 
             var currentUserId = userId.Value;
 
+            var user = await _userRepository.GetByIdAsync(currentUserId);
+            if (user == null)
+            {
+                return result;
+            }
+
             // NB! PasswordHash'i ei võeta kaasa
-            result.Value = await _dbContext.Users
-                .AsNoTracking()
-                .Where(user => user.Id == currentUserId)
-                .Select(user => new MyProfileDto
-                {
-                    Id = user.Id,
-                    Name = user.Name,
-                    Email = user.Email,
-                    Role = user.Role,
-                    IsAdmin = user.IsAdmin
-                })
-                .FirstOrDefaultAsync(cancellationToken);
+            result.Value = new MyProfileDto
+            {
+                Id = user.Id,
+                Name = user.Name,
+                Email = user.Email,
+                Role = user.Role,
+                IsAdmin = user.IsAdmin
+            };
 
             return result;
         }

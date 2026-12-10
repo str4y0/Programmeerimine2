@@ -1,37 +1,43 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Predictions
 {
     public class SavePredictionCommandHandler : IRequestHandler<SavePredictionCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
+        private readonly IUserRepository _userRepository;
+        private readonly IMatchRepository _matchRepository;
 
-        public SavePredictionCommandHandler(ApplicationDbContext dbContext)
+        public SavePredictionCommandHandler(
+            IPredictionRepository predictionRepository,
+            IUserRepository userRepository,
+            IMatchRepository matchRepository)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
+            _userRepository = userRepository;
+            _matchRepository = matchRepository;
         }
 
         public async Task<OperationResult> Handle(SavePredictionCommand request, CancellationToken cancellationToken)
         {
             var result = new OperationResult();
 
-            var userExists = await _dbContext.Users
-                .AnyAsync(user => user.Id == request.UserId, cancellationToken);
-            if (!userExists)
+            var user = await _userRepository.GetByIdAsync(request.UserId);
+            if (user == null)
             {
                 return result.AddPropertyError("UserId", "Cannot find user with ID " + request.UserId);
             }
 
-            var matchExists = await _dbContext.Matches
-                .AnyAsync(match => match.Id == request.MatchId, cancellationToken);
-            if (!matchExists)
+            var match = await _matchRepository.GetByIdAsync(request.MatchId);
+            if (match == null)
             {
                 return result.AddPropertyError("MatchId", "Cannot find match with ID " + request.MatchId);
             }
@@ -44,11 +50,10 @@ namespace KooliProjekt.Application.Features.Predictions
                 {
                     PredictedAt = DateTime.UtcNow
                 };
-                _dbContext.Predictions.Add(prediction);
             }
             else
             {
-                prediction = await _dbContext.Predictions.FindAsync(new object[] { request.Id }, cancellationToken);
+                prediction = await _predictionRepository.GetByIdAsync(request.Id);
                 if (prediction == null)
                 {
                     return result.AddPropertyError("Id", "Cannot find prediction with ID " + request.Id);
@@ -61,7 +66,14 @@ namespace KooliProjekt.Application.Features.Predictions
             prediction.HomeTeamGoals = request.HomeTeamGoals;
             prediction.AwayTeamGoals = request.AwayTeamGoals;
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            if (request.Id == 0)
+            {
+                await _predictionRepository.AddAsync(prediction);
+            }
+            else
+            {
+                await _predictionRepository.UpdateAsync(prediction);
+            }
 
             return result;
         }

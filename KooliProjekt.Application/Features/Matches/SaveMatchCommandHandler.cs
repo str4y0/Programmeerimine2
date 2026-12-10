@@ -1,38 +1,48 @@
-﻿using System.Linq;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Matches
 {
     public class SaveMatchCommandHandler : IRequestHandler<SaveMatchCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IMatchRepository _matchRepository;
+        private readonly ITournamentRepository _tournamentRepository;
+        private readonly ITeamRepository _teamRepository;
+        private readonly IPredictionRepository _predictionRepository;
 
-        public SaveMatchCommandHandler(ApplicationDbContext dbContext)
+        public SaveMatchCommandHandler(
+            IMatchRepository matchRepository,
+            ITournamentRepository tournamentRepository,
+            ITeamRepository teamRepository,
+            IPredictionRepository predictionRepository)
         {
-            _dbContext = dbContext;
+            _matchRepository = matchRepository;
+            _tournamentRepository = tournamentRepository;
+            _teamRepository = teamRepository;
+            _predictionRepository = predictionRepository;
         }
 
         public async Task<OperationResult> Handle(SaveMatchCommand request, CancellationToken cancellationToken)
         {
             var result = new OperationResult();
 
-            var tournamentExists = await _dbContext.Tournaments
-                .AnyAsync(tournament => tournament.Id == request.TournamentId, cancellationToken);
-            if (!tournamentExists)
+            var tournament = await _tournamentRepository.GetByIdAsync(request.TournamentId);
+            if (tournament == null)
             {
                 return result.AddPropertyError("TournamentId", "Cannot find tournament with ID " + request.TournamentId);
             }
 
             if (request.HomeTeamId.HasValue)
             {
-                var homeTeamExists = await _dbContext.Teams
-                    .AnyAsync(team => team.Id == request.HomeTeamId.Value, cancellationToken);
-                if (!homeTeamExists)
+                var homeTeam = await _teamRepository.GetByIdAsync(request.HomeTeamId.Value);
+                if (homeTeam == null)
                 {
                     return result.AddPropertyError("HomeTeamId", "Cannot find team with ID " + request.HomeTeamId);
                 }
@@ -40,9 +50,8 @@ namespace KooliProjekt.Application.Features.Matches
 
             if (request.AwayTeamId.HasValue)
             {
-                var awayTeamExists = await _dbContext.Teams
-                    .AnyAsync(team => team.Id == request.AwayTeamId.Value, cancellationToken);
-                if (!awayTeamExists)
+                var awayTeam = await _teamRepository.GetByIdAsync(request.AwayTeamId.Value);
+                if (awayTeam == null)
                 {
                     return result.AddPropertyError("AwayTeamId", "Cannot find team with ID " + request.AwayTeamId);
                 }
@@ -53,11 +62,10 @@ namespace KooliProjekt.Application.Features.Matches
             if (request.Id == 0)
             {
                 match = new Match();
-                _dbContext.Matches.Add(match);
             }
             else
             {
-                match = await _dbContext.Matches.FindAsync(new object[] { request.Id }, cancellationToken);
+                match = await _matchRepository.GetByIdAsync(request.Id);
                 if (match == null)
                 {
                     return result.AddPropertyError("Id", "Cannot find match with ID " + request.Id);
@@ -72,33 +80,36 @@ namespace KooliProjekt.Application.Features.Matches
             match.HomeTeamGoals = request.HomeTeamGoals;
             match.AwayTeamGoals = request.AwayTeamGoals;
 
+            if (request.Id == 0)
+            {
+                // Uuel mängul ennustusi veel ei ole
+                await _matchRepository.AddAsync(match);
+
+                return result;
+            }
+
             // Kui olemasoleva mängu tulemus sisestati või muutus, arvutatakse selle mängu ennustuste
             // punktid uuesti. Kui tulemus eemaldatakse, jäävad punktid tühjaks (null).
-            // Uuel mängul ennustusi veel ei ole.
-            if (request.Id != 0)
-            {
-                var predictions = await _dbContext.Predictions
-                    .Where(prediction => prediction.MatchId == match.Id)
-                    .ToListAsync(cancellationToken);
+            var predictions = await _predictionRepository.ListByMatchAsync(match.Id);
 
-                foreach (var prediction in predictions)
+            foreach (var prediction in predictions)
+            {
+                if (match.HomeTeamGoals.HasValue && match.AwayTeamGoals.HasValue)
                 {
-                    if (match.HomeTeamGoals.HasValue && match.AwayTeamGoals.HasValue)
-                    {
-                        prediction.Points = PredictionScoring.Calculate(
-                            prediction.HomeTeamGoals,
-                            prediction.AwayTeamGoals,
-                            match.HomeTeamGoals.Value,
-                            match.AwayTeamGoals.Value);
-                    }
-                    else
-                    {
-                        prediction.Points = null;
-                    }
+                    prediction.Points = PredictionScoring.Calculate(
+                        prediction.HomeTeamGoals,
+                        prediction.AwayTeamGoals,
+                        match.HomeTeamGoals.Value,
+                        match.AwayTeamGoals.Value);
+                }
+                else
+                {
+                    prediction.Points = null;
                 }
             }
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            // Salvestab nii mängu kui ka ennustuste muudatused (sama DbContext)
+            await _matchRepository.UpdateAsync(match);
 
             return result;
         }

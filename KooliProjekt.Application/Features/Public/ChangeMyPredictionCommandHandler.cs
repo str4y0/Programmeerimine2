@@ -1,23 +1,23 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using KooliProjekt.Application.Data;
+using KooliProjekt.Application.Data.Repositories;
 using KooliProjekt.Application.Infrastructure;
 using KooliProjekt.Application.Infrastructure.Results;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace KooliProjekt.Application.Features.Public
 {
     public class ChangeMyPredictionCommandHandler : IRequestHandler<ChangeMyPredictionCommand, OperationResult>
     {
-        private readonly ApplicationDbContext _dbContext;
+        private readonly IPredictionRepository _predictionRepository;
         private readonly IUserProvider _userProvider;
 
-        public ChangeMyPredictionCommandHandler(ApplicationDbContext dbContext, IUserProvider userProvider)
+        public ChangeMyPredictionCommandHandler(IPredictionRepository predictionRepository, IUserProvider userProvider)
         {
-            _dbContext = dbContext;
+            _predictionRepository = predictionRepository;
             _userProvider = userProvider;
         }
 
@@ -35,10 +35,7 @@ namespace KooliProjekt.Application.Features.Public
 
             // Otsime ainult sisseloginud kasutaja enda ennustuste hulgast. Teise kasutaja ennustuse puhul
             // on vastus sama mis olematu ennustuse puhul, et mitte paljastada, kas see ennustus olemas on.
-            var prediction = await _dbContext.Predictions
-                .Include(item => item.Match)
-                .Where(item => item.Id == request.PredictionId && item.UserId == currentUserId)
-                .FirstOrDefaultAsync(cancellationToken);
+            var prediction = await _predictionRepository.GetByIdForUserAsync(request.PredictionId, currentUserId);
 
             if (prediction == null)
             {
@@ -53,7 +50,7 @@ namespace KooliProjekt.Application.Features.Public
             prediction.HomeTeamGoals = request.HomeTeamGoals;
             prediction.AwayTeamGoals = request.AwayTeamGoals;
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _predictionRepository.UpdateAsync(prediction);
 
             return result;
         }
