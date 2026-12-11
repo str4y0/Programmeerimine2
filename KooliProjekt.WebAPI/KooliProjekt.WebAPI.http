@@ -680,3 +680,225 @@ Content-Type: application/json
 
 { "id": {{newTeamId}} }
 
+
+############ FILTRID (loendite päringud) ############
+# Kõik filtrid on valikulised ja neid saab omavahel kombineerida.
+# Vahemikud (From/To): To on kaasa arvatud (kuupäevade puhul kogu see päev).
+# Päringud, mis ei saa mitte ühtegi rida tagastada, annavad kohe tühja lehe (results: [], currentPage: 0).
+# Vajadusel kontrolli tulemust SQL Server Object Exploreris (vt. kommentaarides olev SQL).
+
+### Teams - nimi sisaldab "an"
+GET {{host}}/api/Teams/list?name=an
+Authorization: Bearer {{adminToken}}
+
+### Teams - turniiri 17 võistkonnad (fikseeritud väärtus)
+# SQL: SELECT DISTINCT t.* FROM Teams t JOIN Matches m ON t.Id IN (m.HomeTeamId, m.AwayTeamId) WHERE m.TournamentId = 17
+GET {{host}}/api/Teams/list?tournamentId=17
+Authorization: Bearer {{adminToken}}
+
+### Teams - võistkonnad, kes pole ühestki mängust osa võtnud (erijuht)
+GET {{host}}/api/Teams/list?hasMatches=false
+Authorization: Bearer {{adminToken}}
+
+### Teams - võistkonnad, kes mängivad vähemalt 2 mängu (vahemik)
+GET {{host}}/api/Teams/list?matchCountFrom=2&matchCountTo=10
+Authorization: Bearer {{adminToken}}
+
+### Teams - TÜHI: turniiri id <= 0
+GET {{host}}/api/Teams/list?tournamentId=0
+Authorization: Bearer {{adminToken}}
+
+### Teams - TÜHI: matchCountFrom > matchCountTo
+GET {{host}}/api/Teams/list?matchCountFrom=5&matchCountTo=1
+Authorization: Bearer {{adminToken}}
+
+### Teams - TÜHI: võistkond ilma mängudeta ei saa mängida mängu
+GET {{host}}/api/Teams/list?hasMatches=false&matchCountFrom=1
+Authorization: Bearer {{adminToken}}
+
+### Teams - VIGANE: nimi liiga pikk (101 märki) -> 400
+GET {{host}}/api/Teams/list?name=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+Authorization: Bearer {{adminToken}}
+
+### Tournaments - nimi sisaldab "World"
+GET {{host}}/api/Tournaments/list?name=World
+Authorization: Bearer {{adminToken}}
+
+### Tournaments - turniirid, kus mängib võistkond 3
+GET {{host}}/api/Tournaments/list?teamId=3
+Authorization: Bearer {{adminToken}}
+
+### Tournaments - turniirid ilma mängudeta (erijuht)
+GET {{host}}/api/Tournaments/list?hasMatches=false
+Authorization: Bearer {{adminToken}}
+
+### Tournaments - turniirid, kus on 2 kuni 5 mängu (vahemik)
+GET {{host}}/api/Tournaments/list?matchCountFrom=2&matchCountTo=5
+Authorization: Bearer {{adminToken}}
+
+### Tournaments - TÜHI: võistkonna id <= 0
+GET {{host}}/api/Tournaments/list?teamId=-1
+Authorization: Bearer {{adminToken}}
+
+### Tournaments - TÜHI: turniir ilma mängudeta ei saa sisaldada võistkonda
+GET {{host}}/api/Tournaments/list?hasMatches=false&teamId=3
+Authorization: Bearer {{adminToken}}
+
+### Matches - ühe turniiri mängud (fikseeritud väärtus)
+# SQL: SELECT * FROM Matches WHERE TournamentId = 17
+GET {{host}}/api/Matches/list?tournamentId=17
+Authorization: Bearer {{adminToken}}
+
+### Matches - ainult finaalid (enum: RoundOf16, QuarterFinal, SemiFinal, Final)
+GET {{host}}/api/Matches/list?stage=Final
+Authorization: Bearer {{adminToken}}
+
+### Matches - võistkonna nimi sisaldab "ia" (kodu- või külalisvõistkond)
+GET {{host}}/api/Matches/list?teamName=ia
+Authorization: Bearer {{adminToken}}
+
+### Matches - alguse kuupäeva vahemik
+# SQL: SELECT * FROM Matches WHERE StartTime >= '2000-01-01' AND StartTime < '2011-01-01'
+GET {{host}}/api/Matches/list?startFrom=2000-01-01&startTo=2010-12-31
+Authorization: Bearer {{adminToken}}
+
+### Matches - mängud ilma tulemuseta (erijuht)
+GET {{host}}/api/Matches/list?hasResult=false
+Authorization: Bearer {{adminToken}}
+
+### Matches - mängud, kus võistkond on veel teadmata (erijuht)
+GET {{host}}/api/Matches/list?teamsKnown=false
+Authorization: Bearer {{adminToken}}
+
+### Matches - mängud, millele on ennustusi tehtud (erijuht)
+GET {{host}}/api/Matches/list?hasPredictions=true
+Authorization: Bearer {{adminToken}}
+
+### Matches - mängud, millele pole ennustusi (neid saab kustutada)
+GET {{host}}/api/Matches/list?hasPredictions=false
+Authorization: Bearer {{adminToken}}
+
+### Matches - kombinatsioon: finaalid, tulemusega, ühest turniirist
+GET {{host}}/api/Matches/list?tournamentId=17&stage=Final&hasResult=true
+Authorization: Bearer {{adminToken}}
+
+### Matches - TÜHI: turniiri id <= 0
+GET {{host}}/api/Matches/list?tournamentId=0
+Authorization: Bearer {{adminToken}}
+
+### Matches - TÜHI: startFrom > startTo
+GET {{host}}/api/Matches/list?startFrom=2020-01-01&startTo=2010-01-01
+Authorization: Bearer {{adminToken}}
+
+### Matches - TÜHI: tulemus, aga võistkonnad on teadmata
+GET {{host}}/api/Matches/list?hasResult=true&teamsKnown=false
+Authorization: Bearer {{adminToken}}
+
+### Matches - TÜHI: ennustus mängule, kus võistkonnad on teadmata
+GET {{host}}/api/Matches/list?hasPredictions=true&teamsKnown=false
+Authorization: Bearer {{adminToken}}
+
+### Matches - TÜHI: tundmatu stage (99)
+GET {{host}}/api/Matches/list?stage=99
+Authorization: Bearer {{adminToken}}
+
+### Matches - VIGANE: stage ei ole enum -> 400
+GET {{host}}/api/Matches/list?stage=Muu
+Authorization: Bearer {{adminToken}}
+
+### Predictions - ühe kasutaja ennustused (fikseeritud väärtus)
+# SQL: SELECT * FROM Predictions WHERE UserId = 2
+GET {{host}}/api/Predictions/list?userId=2
+Authorization: Bearer {{adminToken}}
+
+### Predictions - ühe mängu ennustused
+GET {{host}}/api/Predictions/list?matchId=33
+Authorization: Bearer {{adminToken}}
+
+### Predictions - ühe turniiri finaalide ennustused
+GET {{host}}/api/Predictions/list?tournamentId=17&stage=Final
+Authorization: Bearer {{adminToken}}
+
+### Predictions - kasutaja nimi sisaldab "Liis"
+GET {{host}}/api/Predictions/list?userName=Liis
+Authorization: Bearer {{adminToken}}
+
+### Predictions - täpse skoori ennustused (3 punkti, vahemik)
+# SQL: SELECT * FROM Predictions WHERE Points BETWEEN 3 AND 3
+GET {{host}}/api/Predictions/list?pointsFrom=3&pointsTo=3
+Authorization: Bearer {{adminToken}}
+
+### Predictions - 1 kuni 3 punkti saanud ennustused
+GET {{host}}/api/Predictions/list?pointsFrom=1&pointsTo=3
+Authorization: Bearer {{adminToken}}
+
+### Predictions - ennustused, millele punkte pole veel arvutatud (erijuht)
+# SQL: SELECT * FROM Predictions WHERE Points IS NULL
+GET {{host}}/api/Predictions/list?isScored=false
+Authorization: Bearer {{adminToken}}
+
+### Predictions - ennustuse tegemise kuupäeva vahemik
+GET {{host}}/api/Predictions/list?predictedFrom=2000-01-01&predictedTo=2030-12-31
+Authorization: Bearer {{adminToken}}
+
+### Predictions - TÜHI: kasutaja id <= 0
+GET {{host}}/api/Predictions/list?userId=0
+Authorization: Bearer {{adminToken}}
+
+### Predictions - TÜHI: ennustuse kuupäev tulevikus
+GET {{host}}/api/Predictions/list?predictedFrom=2099-01-01
+Authorization: Bearer {{adminToken}}
+
+### Predictions - TÜHI: pointsFrom > 3 (rohkem punkte ei saa)
+GET {{host}}/api/Predictions/list?pointsFrom=4
+Authorization: Bearer {{adminToken}}
+
+### Predictions - TÜHI: pointsFrom > pointsTo
+GET {{host}}/api/Predictions/list?pointsFrom=3&pointsTo=1
+Authorization: Bearer {{adminToken}}
+
+### Predictions - TÜHI: punktideta ennustusel ei saa olla punkte
+GET {{host}}/api/Predictions/list?isScored=false&pointsFrom=1
+Authorization: Bearer {{adminToken}}
+
+### Users - nimi sisaldab "Tamm" ja e-post sisaldab "mart"
+GET {{host}}/api/Users/list?name=Tamm&email=mart
+Authorization: Bearer {{adminToken}}
+
+### Users - ainult administraatorid (fikseeritud väärtused)
+# SQL: SELECT * FROM Users WHERE IsAdmin = 1
+GET {{host}}/api/Users/list?isAdmin=true
+Authorization: Bearer {{adminToken}}
+
+### Users - roll Participant (0) või Administrator (1)
+GET {{host}}/api/Users/list?role=Participant
+Authorization: Bearer {{adminToken}}
+
+### Users - punktide summa vahemik
+GET {{host}}/api/Users/list?totalPointsFrom=3&totalPointsTo=20
+Authorization: Bearer {{adminToken}}
+
+### Users - kasutajad, kes pole ühtegi ennustust teinud (erijuht)
+GET {{host}}/api/Users/list?hasPredictions=false
+Authorization: Bearer {{adminToken}}
+
+### Users - TÜHI: totalPointsTo < 0
+GET {{host}}/api/Users/list?totalPointsTo=-1
+Authorization: Bearer {{adminToken}}
+
+### Users - TÜHI: totalPointsFrom > totalPointsTo
+GET {{host}}/api/Users/list?totalPointsFrom=10&totalPointsTo=2
+Authorization: Bearer {{adminToken}}
+
+### Users - TÜHI: ennustusteta kasutajal ei saa olla punkte
+GET {{host}}/api/Users/list?hasPredictions=false&totalPointsFrom=1
+Authorization: Bearer {{adminToken}}
+
+### Teams - listfiles, ainult PNG failid (fikseeritud väärtus)
+GET {{host}}/api/Teams/listfiles/{{teamId}}?extension=png
+Authorization: Bearer {{adminToken}}
+
+### Teams - listfiles, failinimi sisaldab "a"
+GET {{host}}/api/Teams/listfiles/{{teamId}}?name=a
+Authorization: Bearer {{adminToken}}
+

@@ -15,6 +15,9 @@ namespace KooliProjekt.Application.Features.Public
 
             RuleFor(x => x.Filter)
                 .IsInEnum().WithMessage("Filter must be one of: All, Upcoming, Past.");
+
+            RuleFor(x => x.TeamName)
+                .MaximumLength(100).WithMessage("TeamName must not exceed 100 characters.");
         }
     }
 }

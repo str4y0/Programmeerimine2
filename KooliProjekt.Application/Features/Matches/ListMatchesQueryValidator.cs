@@ -12,6 +12,9 @@ namespace KooliProjekt.Application.Features.Matches
             RuleFor(x => x.PageSize)
                 .GreaterThanOrEqualTo(1).WithMessage("PageSize must be greater than or equal to 1.")
                 .LessThanOrEqualTo(100).WithMessage("PageSize must not exceed 100.");
+
+            RuleFor(x => x.TeamName)
+                .MaximumLength(100).WithMessage("TeamName must not exceed 100 characters.");
         }
     }
 }

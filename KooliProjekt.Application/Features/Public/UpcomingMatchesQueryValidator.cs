@@ -16,6 +16,9 @@ namespace KooliProjekt.Application.Features.Public
             RuleFor(x => x.TournamentId)
                 .GreaterThanOrEqualTo(1).WithMessage("TournamentId must be greater than or equal to 1.")
                 .When(x => x.TournamentId.HasValue);
+
+            RuleFor(x => x.TeamName)
+                .MaximumLength(100).WithMessage("TeamName must not exceed 100 characters.");
         }
     }
 }

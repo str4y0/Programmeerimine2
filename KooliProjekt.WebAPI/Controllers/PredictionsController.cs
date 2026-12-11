@@ -39,13 +39,8 @@ namespace KooliProjekt.WebAPI.Controllers
         }
 
         [HttpGet("list")]
-        public async Task<IActionResult> List(int page = 1, int pageSize = 10)
+        public async Task<IActionResult> List([FromQuery] ListPredictionsQuery query)
         {
-            var query = new ListPredictionsQuery
-            {
-                Page = page,
-                PageSize = pageSize
-            };
             var result = await _mediator.Send(query);
 
             if (result.HasErrors)

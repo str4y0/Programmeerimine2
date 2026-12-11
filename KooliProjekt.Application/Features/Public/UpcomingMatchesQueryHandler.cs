@@ -36,6 +36,31 @@ namespace KooliProjekt.Application.Features.Public
             var currentUserId = userId.Value;
             var now = DateTime.UtcNow;
 
+            result.Value = PagedResult<PublicMatchDto>.Empty(request.PageSize);
+
+            // Tingimused, mille korral ei saa tulemusi olla, nii et andmebaasi pole vaja pöörduda
+            if (request.TournamentId.HasValue && request.TournamentId.Value <= 0)
+            {
+                return result;
+            }
+
+            if (request.Stage.HasValue && !Enum.IsDefined(typeof(MatchStage), request.Stage.Value))
+            {
+                return result;
+            }
+
+            if (request.StartFrom.HasValue && request.StartTo.HasValue &&
+                request.StartFrom.Value.Date > request.StartTo.Value.Date)
+            {
+                return result;
+            }
+
+            // Tulevased mängud algavad pärast praegust hetke: kui vahemik lõppeb enne seda, ei saa mänge olla
+            if (request.StartTo.HasValue && request.StartTo.Value.Date.AddDays(1) <= now)
+            {
+                return result;
+            }
+
             // Sama tingimus, mida kontrollitakse ennustuse tegemisel (MakePredictionCommandHandler)
             var matches = _dbContext.Matches
                 .AsNoTracking()
@@ -45,6 +70,31 @@ namespace KooliProjekt.Application.Features.Public
             {
                 var tournamentId = request.TournamentId.Value;
                 matches = matches.Where(match => match.TournamentId == tournamentId);
+            }
+
+            if (request.Stage.HasValue)
+            {
+                var stage = request.Stage.Value;
+                matches = matches.Where(match => match.Stage == stage);
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.TeamName))
+            {
+                var teamName = request.TeamName.Trim();
+                matches = matches.Where(match => match.HomeTeam.Name.Contains(teamName) || match.AwayTeam.Name.Contains(teamName));
+            }
+
+            if (request.StartFrom.HasValue)
+            {
+                var startFrom = request.StartFrom.Value.Date;
+                matches = matches.Where(match => match.StartTime >= startFrom);
+            }
+
+            if (request.StartTo.HasValue)
+            {
+                // StartTo on kaasa arvatud, seega võtame kogu selle päeva
+                var startTo = request.StartTo.Value.Date.AddDays(1);
+                matches = matches.Where(match => match.StartTime < startTo);
             }
 
             if (request.OnlyWithoutMyPrediction)

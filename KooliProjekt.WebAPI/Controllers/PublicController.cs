@@ -62,16 +62,10 @@ namespace KooliProjekt.WebAPI.Controllers
 
         // ---------- Turniirid, mängud ja võistkonnad (avalik info) ----------
 
-        // Sirvi turniire (valikuline otsing nime järgi)
+        // Sirvi turniire (valikulised filtrid: otsing nime järgi, võistkond, tulevased mängud, mängude arv)
         [HttpGet("tournaments")]
-        public async Task<IActionResult> BrowseTournaments(int page = 1, int pageSize = 10, string search = null)
+        public async Task<IActionResult> BrowseTournaments([FromQuery] BrowseTournamentsQuery query)
         {
-            var query = new BrowseTournamentsQuery
-            {
-                Page = page,
-                PageSize = pageSize,
-                Search = search
-            };
             var result = await _mediator.Send(query);
 
             return Result(result);
@@ -93,19 +87,8 @@ namespace KooliProjekt.WebAPI.Controllers
 
         // Vaata mänge, millele saab veel ennustada (valikuliselt ainult need, millele pole veel ennustanud)
         [HttpGet("upcomingmatches")]
-        public async Task<IActionResult> UpcomingMatches(
-            int page = 1,
-            int pageSize = 10,
-            int? tournamentId = null,
-            bool onlyWithoutMyPrediction = false)
+        public async Task<IActionResult> UpcomingMatches([FromQuery] UpcomingMatchesQuery query)
         {
-            var query = new UpcomingMatchesQuery
-            {
-                Page = page,
-                PageSize = pageSize,
-                TournamentId = tournamentId,
-                OnlyWithoutMyPrediction = onlyWithoutMyPrediction
-            };
             var result = await _mediator.Send(query);
 
             return Result(result);
@@ -185,14 +168,8 @@ namespace KooliProjekt.WebAPI.Controllers
 
         // Minu ennustuste ajalugu. filter: All (vaikimisi), Upcoming, Past
         [HttpGet("mypredictions")]
-        public async Task<IActionResult> MyPredictions(int page = 1, int pageSize = 10, MyPredictionsFilter filter = MyPredictionsFilter.All)
+        public async Task<IActionResult> MyPredictions([FromQuery] MyPredictionsQuery query)
         {
-            var query = new MyPredictionsQuery
-            {
-                Page = page,
-                PageSize = pageSize,
-                Filter = filter
-            };
             var result = await _mediator.Send(query);
 
             return Result(result);
@@ -223,13 +200,8 @@ namespace KooliProjekt.WebAPI.Controllers
 
         // Edetabel (nimed ja punktid)
         [HttpGet("leaderboard")]
-        public async Task<IActionResult> Leaderboard(int page = 1, int pageSize = 10)
+        public async Task<IActionResult> Leaderboard([FromQuery] LeaderboardQuery query)
         {
-            var query = new LeaderboardQuery
-            {
-                Page = page,
-                PageSize = pageSize
-            };
             var result = await _mediator.Send(query);
 
             return Result(result);

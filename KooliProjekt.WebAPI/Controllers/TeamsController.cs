@@ -44,13 +44,8 @@ namespace KooliProjekt.WebAPI.Controllers
         }
 
         [HttpGet("list")]
-        public async Task<IActionResult> List(int page = 1, int pageSize = 10)
+        public async Task<IActionResult> List([FromQuery] ListTeamsQuery query)
         {
-            var query = new ListTeamsQuery
-            {
-                Page = page,
-                PageSize = pageSize
-            };
             var result = await _mediator.Send(query);
 
             if (result.HasErrors)
@@ -134,9 +129,10 @@ namespace KooliProjekt.WebAPI.Controllers
         }
 
         [HttpGet("listfiles/{id}")]
-        public async Task<IActionResult> ListFiles(int id)
+        public async Task<IActionResult> ListFiles(int id, [FromQuery] ListFilesQuery query)
         {
-            var query = new ListFilesQuery { TeamId = id };
+            // Võistkonna Id tuleb alati aadressist, mitte päringu parameetritest
+            query.TeamId = id;
             var result = await _mediator.Send(query);
 
             return Result(result);

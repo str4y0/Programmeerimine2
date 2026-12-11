@@ -471,3 +471,118 @@ Authorization: Bearer {{liisToken}}
 # 2) Admin: POST /api/Matches/save sama mängu andmetega, aga muuda homeTeamGoals / awayTeamGoals
 # 3) Selle mängu ennustajad näevad uusi punkte: GET /api/Public/mypredictions?filter=Past ja /api/Public/mystatistics
 #    (3 punkti täpse skoori, 1 punkt õige tulemuse, muidu 0)
+
+
+############ FILTRID (loendite päringud) ############
+# Kõik filtrid on valikulised ja neid saab omavahel kombineerida.
+# Vahemikud (From/To): To on kaasa arvatud (kuupäevade puhul kogu see päev).
+# Päringud, mis ei saa mitte ühtegi rida tagastada, annavad kohe tühja lehe (results: [], currentPage: 0).
+
+### Turniirid - otsing nime järgi (search)
+GET {{host}}/api/Public/tournaments?search=Euro
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - turniirid, kus mängib võistkond 3 (fikseeritud väärtus)
+GET {{host}}/api/Public/tournaments?teamId=3
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - turniirid, kus on veel mänge, millele saab ennustada (erijuht)
+GET {{host}}/api/Public/tournaments?hasUpcomingMatches=true
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - turniirid, kus tulevasi mänge pole
+GET {{host}}/api/Public/tournaments?hasUpcomingMatches=false
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - mängude arvu vahemik
+GET {{host}}/api/Public/tournaments?matchCountFrom=2&matchCountTo=3
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - TÜHI: matchCountFrom > matchCountTo
+GET {{host}}/api/Public/tournaments?matchCountFrom=5&matchCountTo=1
+Authorization: Bearer {{liisToken}}
+
+### Turniirid - TÜHI: teamId <= 0
+GET {{host}}/api/Public/tournaments?teamId=0
+Authorization: Bearer {{liisToken}}
+
+### Tulevased mängud - ainult finaalid
+GET {{host}}/api/Public/upcomingmatches?stage=Final
+Authorization: Bearer {{liisToken}}
+
+### Tulevased mängud - võistkonna nimi sisaldab "ia"
+GET {{host}}/api/Public/upcomingmatches?teamName=ia
+Authorization: Bearer {{liisToken}}
+
+### Tulevased mängud - alguse kuupäeva vahemik
+GET {{host}}/api/Public/upcomingmatches?startFrom=2027-01-01&startTo=2030-12-31
+Authorization: Bearer {{liisToken}}
+
+### Tulevased mängud - kombinatsioon: turniir 2, mille peale Liis pole veel ennustanud
+GET {{host}}/api/Public/upcomingmatches?tournamentId=2&onlyWithoutMyPrediction=true
+Authorization: Bearer {{liisToken}}
+
+### Tulevased mängud - TÜHI: startFrom > startTo
+GET {{host}}/api/Public/upcomingmatches?startFrom=2030-01-01&startTo=2029-01-01
+Authorization: Bearer {{liisToken}}
+
+### Tulevased mängud - TÜHI: vahemik lõpeb minevikus (tulevased mängud ei saa seal olla)
+GET {{host}}/api/Public/upcomingmatches?startFrom=2000-01-01&startTo=2001-01-01
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - ühe turniiri ennustused
+GET {{host}}/api/Public/mypredictions?tournamentId=17
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - ainult finaalid, ajalugu
+GET {{host}}/api/Public/mypredictions?filter=Past&stage=Final
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - võistkonna nimi sisaldab "ia"
+GET {{host}}/api/Public/mypredictions?teamName=ia
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - punktid 1 kuni 3 (vahemik)
+GET {{host}}/api/Public/mypredictions?pointsFrom=1&pointsTo=3
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - ennustused, millele punkte veel pole (erijuht)
+GET {{host}}/api/Public/mypredictions?isScored=false
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - ennustuse tegemise kuupäeva vahemik
+GET {{host}}/api/Public/mypredictions?predictedFrom=2000-01-01&predictedTo=2030-12-31
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - TÜHI: pointsFrom > 3
+GET {{host}}/api/Public/mypredictions?pointsFrom=4
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - TÜHI: ennustuse kuupäev tulevikus
+GET {{host}}/api/Public/mypredictions?predictedFrom=2099-01-01
+Authorization: Bearer {{liisToken}}
+
+### Minu ennustused - TÜHI: punktideta ennustusel ei saa punkte olla
+GET {{host}}/api/Public/mypredictions?isScored=false&pointsTo=2
+Authorization: Bearer {{liisToken}}
+
+### Edetabel - otsing nime järgi (koht jääb samaks, mis täisedetabelis)
+GET {{host}}/api/Public/leaderboard?name=Liis
+Authorization: Bearer {{liisToken}}
+
+### Edetabel - punktide vahemik
+GET {{host}}/api/Public/leaderboard?totalPointsFrom=3&totalPointsTo=20
+Authorization: Bearer {{liisToken}}
+
+### Edetabel - ainult mina ise (erijuht)
+GET {{host}}/api/Public/leaderboard?onlyMe=true
+Authorization: Bearer {{liisToken}}
+
+### Edetabel - TÜHI: totalPointsTo < 0
+GET {{host}}/api/Public/leaderboard?totalPointsTo=-1
+Authorization: Bearer {{liisToken}}
+
+### Edetabel - TÜHI: totalPointsFrom > totalPointsTo
+GET {{host}}/api/Public/leaderboard?totalPointsFrom=10&totalPointsTo=1
+Authorization: Bearer {{liisToken}}
+

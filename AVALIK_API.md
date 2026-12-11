@@ -81,3 +81,24 @@ Mängu tulemuse salvestamisel (`SaveMatchCommandHandler`) arvutatakse selle män
 
 * Admin-päringud: `KooliProjekt.WebAPI/KooliProjekt.WebAPI.http` (alguses admin-sisselogimine)
 * Lõppkasutaja päringud kahe kasutajaga (enda ja teise kasutaja andmed): `KooliProjekt.WebAPI/Public.http`
+
+## Loendite filtreerimine
+
+Kõik loendeid tagastavad päringud (`BrowseTournamentsQuery`, `UpcomingMatchesQuery`, `MyPredictionsQuery`,
+`LeaderboardQuery`) võtavad vastu valikulisi filtreid, mida saab omavahel kombineerida. Admin-loendid
+(`/api/Teams|Tournaments|Matches|Predictions|Users/list`) toimivad samamoodi. Parameetrid antakse päringu aadressis
+(`?stage=Final&teamName=ia`), kontroller seob need päringu klassiga (`[FromQuery]`). Lehekülje vaikeväärtused on `page=1`, `pageSize=10`.
+
+| Päring | Filtrid |
+|---|---|
+| `tournaments` | `search` (nimi), `teamId`, `hasUpcomingMatches` (erijuht), `matchCountFrom` / `matchCountTo` (vahemik) |
+| `upcomingmatches` | `tournamentId`, `stage`, `teamName`, `startFrom` / `startTo` (vahemik), `onlyWithoutMyPrediction` (erijuht) |
+| `mypredictions` | `filter` (All / Upcoming / Past), `tournamentId`, `stage`, `teamName`, `predictedFrom` / `predictedTo`, `pointsFrom` / `pointsTo`, `isScored` (erijuht) |
+| `leaderboard` | `name`, `totalPointsFrom` / `totalPointsTo`, `onlyMe` (erijuht). Koht arvutatakse alati kõigi osalejate peale, filtrid kohti ei muuda. |
+
+* Fikseeritud väärtus: nt `tournamentId`, `stage`. Vahemik: `...From` / `...To` (`...To` on kaasa arvatud, kuupäeva puhul kogu see päev).
+* Erijuht: kolmeseisundiline `bool?` (puudub = ei filtreeri, `true`, `false`), nt `isScored`, `hasUpcomingMatches`.
+* Kui filtrite kombinatsioon ei saa mitte ühtegi rida tagastada (nt `startFrom` on hilisem kui `startTo`, `pointsFrom=4`,
+  `isScored=false&pointsFrom=1`, id <= 0), tagastab handler kohe `PagedResult<T>.Empty(pageSize)` ja andmebaasi ei pöörduta.
+* Filtrite näited on failides `KooliProjekt.WebAPI/Public.http` ja `KooliProjekt.WebAPI/KooliProjekt.WebAPI.http` (jaotis "FILTRID").
+
